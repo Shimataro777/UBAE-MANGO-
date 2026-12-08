@@ -1,6 +1,6 @@
 // 奪え！マンゴー！ オフライン用 Service Worker
 // index.html などを更新したら VERSION の数字を上げてください（古いキャッシュが入れ替わります）
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `ubae-mango-${VERSION}`;
 const FONT_CACHE = 'ubae-mango-fonts';
 

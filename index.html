@@ -461,15 +461,15 @@
     const CONFIG = {
         winsToMatch: 3,
         firstDelay: [900, 3600],   // 開始から最初の出現まで
-        feintShow:  [250, 1100],   // リンゴ・タマネギが出ている時間
+        feintShow:  [650, 1300],   // リンゴ・タマネギが出ている時間（最低0.65秒は見せる）
         gap:        [120, 2600],   // 消えてから次が出るまで
         mangoChance: 0.32,         // 出現ごとにマンゴーである確率（毎回一定なので予測できない）
         maxFeints: 6,              // フェイントの上限（これを超えたら必ずマンゴー）
         onionChance: 0.3,          // フェイントのうちタマネギの割合
         mangoTimeout: 2000,        // 誰も取らなければマンゴーが消えるまで
-        graceWindow: 800,          // 先に取られた後、相手のタイムを記録する猶予
+        graceWindow: 800,          // ゲット後、相手のタイムを記録しつつ次へ進むまで（お手つきの硬直と同じ長さ）
         stunMs: 800,               // お手つき後、タップを受け付けない時間
-        resumeDelay: 1300,         // ゲット・消失の結果を見せてから次の待ちに入るまで
+        resumeDelay: 800,          // マンゴーが消えてから次の待ちに入るまで
     };
 
     const rand = ([min, max]) => min + Math.random() * (max - min);
@@ -890,23 +890,21 @@
         p.avatar.classList.add('shoot');
         flash(p);
         setDetail(p, `${p.time.toFixed(3)} 秒（+${(p.time - roundWinner.time).toFixed(3)}）`);
-        clearTimers();
-        endRound();
     }
 
     function endRound() {
         if (state !== 'CLOSING') return;
         state = 'PAUSE';
         const w = roundWinner, l = other(w);
-        if (l.time === null) setDetail(l, 'おそい！');
-        l.avatar.classList.remove('shoot');
-        l.avatar.classList.add('dead');
-
         if (w.wins >= CONFIG.winsToMatch) {
+            // 決着のときだけ相手が倒れる
+            if (l.time === null) setDetail(l, 'おそい！');
+            l.avatar.classList.remove('shoot');
+            l.avatar.classList.add('dead');
             winMatch(w);
         } else {
-            // 結果を少し見せてから、そのまま次の果実へ
-            later(() => beginWaiting(rand(CONFIG.firstDelay)), CONFIG.resumeDelay);
+            // 途中のゲットは止めずに、お手つきと同じくらいの間ですぐ次へ
+            beginWaiting(rand(CONFIG.gap));
         }
     }
 

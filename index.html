@@ -222,6 +222,19 @@
             background: var(--paper-dim);
             border: 2px solid var(--plank-dark);
         }
+        /* 直近のゲットタイム（試合中ずっと表示） */
+        .lap {
+            min-width: 64px;
+            font-size: 12px;
+            line-height: 1.15;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .lap b { display: block; font-weight: normal; font-size: 14px; color: var(--rust); }
+        .lap.new b { animation: lap-new 0.6s steps(1) 3; }
+        @keyframes lap-new { 0% { color: var(--green); } 50% { color: var(--rust); } }
+
         .mango-slot, .mango-fall { width: 22px; height: 22px; }
         .mango-slot svg, .mango-fall svg { display: block; width: 100%; height: 100%; }
         .mango-slot { opacity: 0.25; filter: grayscale(1); transition: opacity 0.2s, filter 0.2s; }
@@ -325,6 +338,38 @@
         #rules[hidden] { display: none; }
         .orient-2 .card { transform: rotate(180deg); }
 
+        /* ===== 試合後レポート ===== */
+        .report {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin: -6px -14px 18px;
+            text-align: left;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+        .report[hidden] { display: none; }
+        .report-col {
+            padding: 8px 8px;
+            background: var(--paper-dim);
+            border: 2px solid var(--plank);
+        }
+        .report-col.winner { border-color: var(--green); }
+        .report-col h3 {
+            margin: 0 0 6px;
+            font-size: 14px;
+            font-weight: normal;
+            color: var(--rust);
+        }
+        .report-col.winner h3::after { content: ' 勝'; color: var(--green); }
+        .report-col ol { margin: 0 0 6px; padding-left: 1.6em; }
+        .report-col li { line-height: 1.6; }
+        .report-col li.best { color: var(--green); }
+        .report-col .none { margin: 0 0 6px; color: var(--muted); }
+        .report-col dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 4px; color: #4a3324; }
+        .report-col dt { color: var(--muted); }
+        .report-col dd { margin: 0; text-align: right; white-space: nowrap; }
+
         .rules-lead, .rules { font-size: 13px; line-height: 1.7; text-align: left; color: #4a3324; }
         .rules-lead { margin: 10px 0 12px; }
         .rules { margin: 0 0 20px; padding-left: 1.4em; }
@@ -346,6 +391,7 @@
             <div class="card-sprite" data-sprite="mango"></div>
             <h2 id="overlay-title">奪え！マンゴー！</h2>
             <p id="overlay-sub" class="card-sub"></p>
+            <div id="overlay-report" class="report" hidden></div>
             <button class="big-btn" id="overlay-btn">ゲームスタート</button>
         </div>
     </div>
@@ -365,6 +411,7 @@
             <div class="control-group">
                 <button class="icon-btn" data-action="reset" aria-label="はじめから">↺</button>
                 <div class="score" id="p2-score" aria-label="マーモット2のマンゴー"></div>
+                <div class="lap" id="p2-lap" aria-live="polite"></div>
             </div>
             <button class="action-btn" id="p2-btn"></button>
             <button class="icon-btn" data-action="rules" aria-label="ルール">?</button>
@@ -382,6 +429,7 @@
             <div class="control-group">
                 <button class="icon-btn" data-action="reset" aria-label="はじめから">↺</button>
                 <div class="score" id="p1-score" aria-label="マーモット1のマンゴー"></div>
+                <div class="lap" id="p1-lap" aria-live="polite"></div>
             </div>
             <button class="action-btn" id="p1-btn"></button>
             <button class="icon-btn" data-action="rules" aria-label="ルール">?</button>
@@ -397,10 +445,10 @@
                 現れては消える、極上の果実「マンゴー」。マーモットどもが息を潜めて待ち構える中、荒野に姿を現すのは甘い果実か、それとも罠か――一瞬の隙も許されない、最速の勝負が始まる。
             </p>
             <ol class="rules">
-                <li>マンゴーが現れたら素早くタップ！先に奪ったほうが1個手に入れる。</li>
+                <li>マンゴーが現れたら素早くタップ！先に奪ったほうが1個手に入れる。奪っても勝負は止まらず、次の果実がやってくる。</li>
                 <li>リンゴや、何も出ていないときにタップするとマンゴーを1個落とす。勝負はそのまま続く。</li>
                 <li>タマネギには絶対手を出すな！その場で負けになる。</li>
-                <li>先にマンゴーを3個集めたほうの勝ち。</li>
+                <li>先にマンゴーを3個集めたほうの勝ち。決着がつくと、マンゴーを奪うまでのタイムがレポートで見られる。</li>
             </ol>
             <button class="big-btn big-btn--small" data-action="close-rules">閉じる</button>
         </div>
@@ -421,6 +469,7 @@
         mangoTimeout: 2000,        // 誰も取らなければマンゴーが消えるまで
         graceWindow: 800,          // 先に取られた後、相手のタイムを記録する猶予
         stunMs: 800,               // お手つき後、タップを受け付けない時間
+        resumeDelay: 1300,         // ゲット・消失の結果を見せてから次の待ちに入るまで
     };
 
     const rand = ([min, max]) => min + Math.random() * (max - min);
@@ -534,8 +583,8 @@
     })();
 
     /* ===== 状態 ===== */
-    // IDLE → (両者準備) → WAITING → READY(マンゴー出現) → CLOSING(先取後の猶予) → FINISHED → …
-    // タマネギ or 3個先取で MATCH_OVER
+    // IDLE → (両者準備) → WAITING → READY(マンゴー出現) → CLOSING(先取後の猶予) → PAUSE(結果を見せる間) → WAITING → …
+    // マンゴーを奪っても試合は止まらず続く。タマネギ or 3個先取で MATCH_OVER（レポート表示）
     let state = 'IDLE';
     let timers = [];
     let centerType = null;
@@ -557,10 +606,13 @@
         btn: $(`p${n}-btn`),
         flash: $(`p${n}-flash`),
         score: $(`p${n}-score`),
+        lap: $(`p${n}-lap`),
         slots: [...$(`p${n}-score`).querySelectorAll('.mango-slot')],
         wins: 0,
         ready: false,
         time: null,
+        gets: [],      // この試合でマンゴーを奪ったタイム（秒）
+        fouls: 0,      // お手つき（リンゴ・フライング）の回数
         stunnedUntil: 0,
         stunTimer: null,
     });
@@ -591,6 +643,12 @@
     const flash = p => restartClass(p.flash, 'on', 120);
     const hit = p => restartClass(p.avatar, 'hit', 350);
 
+    // 直近のゲットタイムを得点の横に出しっぱなしにする
+    function renderLap(p) {
+        const t = p.gets[p.gets.length - 1];
+        p.lap.innerHTML = t === undefined ? '' : `ゲット<b>${t.toFixed(3)}秒</b>`;
+    }
+
     function resetPlayerVisual(p) {
         clearTimeout(p.stunTimer);
         p.stunnedUntil = 0;
@@ -609,13 +667,37 @@
         stage.innerHTML = '';
     }
 
-    function showOverlay({ title, sub = '', button, orient = 1 }) {
+    function showOverlay({ title, sub = '', button, orient = 1, report = null }) {
         $('overlay-title').textContent = title;
         $('overlay-sub').textContent = sub;
         $('overlay-btn').textContent = button;
+        const rep = $('overlay-report');
+        rep.innerHTML = report || '';
+        rep.hidden = !report;
         overlay.classList.remove('orient-1', 'orient-2');
         overlay.classList.add(`orient-${orient}`);
         overlay.classList.remove('hidden');
+    }
+
+    /* ===== 試合後レポート ===== */
+    function buildReport(winner) {
+        const col = p => {
+            const best = p.gets.length ? Math.min(...p.gets) : null;
+            const avg = p.gets.length ? p.gets.reduce((a, b) => a + b, 0) / p.gets.length : null;
+            const list = p.gets.length
+                ? `<ol>${p.gets.map(t => `<li${t === best ? ' class="best"' : ''}>${t.toFixed(3)}秒</li>`).join('')}</ol>`
+                : '<p class="none">ゲットなし</p>';
+            return `<div class="report-col${p === winner ? ' winner' : ''}">
+                <h3>マーモット${p.n}</h3>
+                ${list}
+                <dl>
+                    <dt>最速</dt><dd>${best === null ? '―' : best.toFixed(3) + '秒'}</dd>
+                    <dt>平均</dt><dd>${avg === null ? '―' : avg.toFixed(3) + '秒'}</dd>
+                    <dt>お手つき</dt><dd>${p.fouls}回</dd>
+                </dl>
+            </div>`;
+        };
+        return col(players[1]) + col(players[2]);
     }
 
     /* ===== 進行 ===== */
@@ -627,8 +709,11 @@
             p.wins = 0;
             p.ready = false;
             p.time = null;
+            p.gets = [];
+            p.fouls = 0;
             resetPlayerVisual(p);
             renderScore(p);
+            renderLap(p);
             setStatus(p, 'ボタンを押して準備');
             setDetail(p, '');
             setButton(p, '開始');
@@ -637,30 +722,41 @@
 
     function pressReady(p) {
         sfx.click();
-        if ((state !== 'IDLE' && state !== 'FINISHED') || p.ready) return;
+        if (state !== 'IDLE' || p.ready) return;
         p.ready = true;
         setButton(p, '準備OK', { ready: true });
         setStatus(p, '相手を待っています…');
-        if (players[1].ready && players[2].ready) startRound();
+        if (players[1].ready && players[2].ready) startMatch();
     }
 
-    function startRound() {
+    function startMatch() {
+        both(p => {
+            p.ready = false;
+            setStatus(p, '');
+            setDetail(p, '');
+            setButton(p, null, { disabled: true });
+        });
+        sfx.start();
+        beginWaiting(rand(CONFIG.firstDelay));
+    }
+
+    // 次の出現待ちへ。試合中はボタンを押さずに自動で続く
+    function beginWaiting(delay) {
         clearTimers();
         clearCenter();
         state = 'WAITING';
         feintsShown = 0;
         roundWinner = null;
         both(p => {
-            p.ready = false;
             p.time = null;
-            resetPlayerVisual(p);
-            setStatus(p, '');
-            setDetail(p, '');
-            setButton(p, null, { disabled: true });
+            p.avatar.classList.remove('shoot', 'dead', 'hit');
+            if (p.status.dataset.tone !== 'alert') {   // お手つき表示中ならそのまま
+                setStatus(p, '');
+                setDetail(p, '');
+            }
         });
         setIdle(true);
-        sfx.start();
-        later(nextAppearance, rand(CONFIG.firstDelay));
+        later(nextAppearance, delay);
     }
 
     // 出現のたびに一定確率でマンゴー。間隔も連続的なランダムなので、回数・間合いから読めない
@@ -698,11 +794,13 @@
         } else if (state === 'CLOSING' && p !== roundWinner && p.time === null) {
             recordLateTap(p, now);
         }
+        // PAUSE 中（結果を見せている間）のタップは無視
     }
 
     // お手つき：マンゴーを1個落として、勝負はそのまま続行
     function falseStart(p, isApple) {
         p.stunnedUntil = performance.now() + CONFIG.stunMs;
+        p.fouls++;
         const hadMango = p.wins > 0;
         if (hadMango) {
             p.wins--;
@@ -756,6 +854,7 @@
             sub: `マーモット${p.n}の負け`,
             button: 'もう一度あそぶ',
             orient: p.n,
+            report: buildReport(o),
         }), 1800);
     }
 
@@ -765,8 +864,11 @@
         roundWinner = p;
         setIdle(false);
         p.time = (now - mangoAt) / 1000;
+        p.gets.push(p.time);
         p.wins++;
         renderScore(p);
+        renderLap(p);
+        restartClass(p.lap, 'new', 1800);
 
         const o = other(p);
         p.avatar.classList.add('shoot');
@@ -794,7 +896,7 @@
 
     function endRound() {
         if (state !== 'CLOSING') return;
-        state = 'FINISHED';
+        state = 'PAUSE';
         const w = roundWinner, l = other(w);
         if (l.time === null) setDetail(l, 'おそい！');
         l.avatar.classList.remove('shoot');
@@ -803,21 +905,23 @@
         if (w.wins >= CONFIG.winsToMatch) {
             winMatch(w);
         } else {
-            both(p => setButton(p, '次へ'));
+            // 結果を少し見せてから、そのまま次の果実へ
+            later(() => beginWaiting(rand(CONFIG.firstDelay)), CONFIG.resumeDelay);
         }
     }
 
     function mangoVanished() {
         if (state !== 'READY') return;
-        state = 'FINISHED';
+        state = 'PAUSE';
         setIdle(false);
         clearCenter();
         both(p => {
+            if (p.status.dataset.tone === 'alert') return;
             setStatus(p, 'ドロー');
             setDetail(p, 'マンゴーは消えてしまった');
-            setButton(p, '次へ');
         });
         sfx.draw();
+        later(() => beginWaiting(rand(CONFIG.firstDelay)), CONFIG.resumeDelay);
     }
 
     function winMatch(w) {
@@ -829,6 +933,7 @@
             title: `マーモット${w.n}の勝利！`,
             button: 'もう一度あそぶ',
             orient: w.n,
+            report: buildReport(w),
         }), 2000);
     }
 
